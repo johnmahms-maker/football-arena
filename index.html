@@ -1,41 +1,284 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Football Arena — Stage 1.1</title>
-<style>
-*{box-sizing:border-box}body{margin:0;padding:10px;background:#08131f;color:#eef5f8;font:14px system-ui,Arial}.app{max-width:1050px;margin:auto;display:grid;gap:10px}.top,.panel{background:#102131;border:1px solid #2b465b;border-radius:13px;padding:11px 14px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.brand{font-weight:950;letter-spacing:.12em}.brand b{color:#efbd61}.score{font-size:24px;font-weight:900}.blue{color:#54adff}.red{color:#ff7777}.clock{color:#efbd61;margin-left:12px}.stage{position:relative;border-radius:14px;overflow:hidden;border:1px solid #56715f;background:#247849}canvas{width:100%;height:auto;display:block;aspect-ratio:3/2;touch-action:none}.overlay{display:none;position:absolute;inset:0;background:#06111bdc;align-items:center;justify-content:center;padding:15px}.overlay.show{display:flex}.modal{width:min(440px,100%);padding:20px;background:#102334;border:1px solid #486176;border-radius:16px;text-align:center}.modal p,.help{color:#afc0cb;line-height:1.5}.row{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}button{border:1px solid #3a566c;border-radius:10px;background:#1a3042;color:white;padding:10px 13px;font-weight:800;touch-action:manipulation}button.gold{background:#efbd61;color:#17212a;border-color:#efbd61}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.panel h3{font-size:11px;letter-spacing:.12em;color:#efbd61;margin:0 0 7px}.help{font-size:12px}.controls{display:none;grid-template-columns:1fr auto;gap:8px}.pad{display:grid;grid-template-columns:42px 42px 42px;grid-template-rows:38px 38px 38px;gap:3px}.pad button{padding:0;font-size:18px}.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}.acts{display:grid;grid-template-columns:repeat(3,58px);gap:5px}.acts button{font-size:10px;padding:8px 2px}@media(max-width:680px){body{padding:6px}.controls{display:grid}.grid{grid-template-columns:1fr}.score{font-size:20px}}
-</style></head><body><main class="app">
-<header class="top"><div class="brand">⚽ FOOTBALL <b>ARENA</b></div><div class="score"><span class="blue">BLUE</span> <span id="score">0 — 0</span> <span class="red">RED</span><span class="clock" id="clock">03:00</span></div><div class="help" id="phase">STAGE 1.1 · GAMEPLAY ENGINE</div></header>
-<section class="stage"><canvas id="field" width="900" height="600"></canvas>
-<div class="overlay show" id="start"><div class="modal"><h2>Football Arena</h2><p>Control Blue, pass between teammates, create space, shoot and defend. This build tests the Stage 1.1 gameplay engine.</p><p class="help">WASD/arrows: move · Space: pass · J: shoot · K: tackle · Q: switch · Shift: sprint · F: formation</p><button class="gold" id="play">KICK OFF</button></div></div>
-<div class="overlay" id="tactic"><div class="modal"><h2 id="tt">Tactical decision</h2><p id="td"></p><div class="row" id="opts"></div></div></div>
-<div class="overlay" id="end"><div class="modal"><h2>FULL TIME</h2><h1 id="final">0 — 0</h1><p id="result"></p><button class="gold" id="again">PLAY AGAIN</button></div></div></section>
-<section class="controls"><div class="pad"><button class="up" data-key="up">▲</button><button class="left" data-key="left">◀</button><button class="down" data-key="down">▼</button><button class="right" data-key="right">▶</button></div><div class="acts"><button id="pass">PASS</button><button class="gold" id="shoot">SHOOT</button><button id="tackle">TACKLE</button><button id="sprint">SPRINT</button><button id="switch">SWITCH</button><button id="shape">SHAPE</button></div></section>
-<section class="grid"><div class="panel"><h3>LIVE COMMENTARY</h3><div id="comment">The teams are ready.</div></div><div class="panel"><h3>GAMEPLAY</h3><div class="help">Pass targets a teammate ahead. Shoot aims at the opponent's goal. Tackle challenges the nearest opponent. Shape cycles balanced, attacking and defensive formations. Switch changes the controlled Blue player.</div></div></section>
-</main><script>
-(()=>{
-const c=document.querySelector('canvas'),g=c.getContext('2d'),$=x=>document.getElementById(x),keys={};let B=[],R=[],ball,GK1,GK2,sel=0,sb=0,sr=0,t=180,live=false,over=false,pause=false,sprint=false,form=0,last=0,lock=0;
-const shapes=[[[130,300],[280,145],[280,455],[430,230],[430,370]],[[150,300],[370,125],[370,475],[570,220],[570,380]],[[100,300],[210,145],[210,455],[340,220],[340,380]]],clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function say(s){$('comment').textContent=s}function make(x,y,team,n,gk=false){return{x,y,team,n,gk,r:gk?17:13,vx:0,vy:0,has:false}}
-function give(p){if(ball.owner)ball.owner.has=false;ball.owner=p;p.has=true;ball.vx=ball.vy=0;ball.last=p.team;ball.x=p.x+(p.team==='blue'?14:-14);ball.y=p.y+4}
-function kick(vx,vy){if(!ball.owner)return;ball.owner.has=false;ball.last=ball.owner.team;ball.owner=null;ball.vx=vx;ball.vy=vy}
-function nearest(a,p){return a.reduce((x,y)=>dist(x,p)<dist(y,p)?x:y)}
-function start(){B=shapes[0].map((p,i)=>make(...p,'blue',i+1));R=shapes[0].map((p,i)=>make(900-p[0],p[1],'red',i+1));GK1=make(55,300,'blue',0,true);GK2=make(845,300,'red',0,true);ball={x:450,y:300,vx:0,vy:0,owner:null,last:'blue'};give(B[0]);sel=sb=sr=0;t=180;form=0;live=true;over=pause=false;lock=0;$('score').textContent='0 — 0';$('clock').textContent='03:00';$('phase').textContent='STAGE 1.1 · BALANCED';$('start').classList.remove('show');$('end').classList.remove('show');$('tactic').classList.remove('show');say('Kick-off! Blue begin in possession.');last=performance.now()}
-function pass(){if(!live||over||pause)return;let p=B[sel];if(ball.owner!==p&&dist(p,ball)>35){say('Move closer to the ball to pass.');return}if(!ball.owner)give(p);let mates=B.filter(q=>q!==p),f=mates.filter(q=>q.x>p.x+20),target=(f.length?f:mates).sort((a,b)=>dist(a,p)-dist(b,p))[0],dx=target.x-p.x,dy=target.y-p.y,L=Math.hypot(dx,dy)||1;kick(dx/L*8.5,dy/L*8.5);say('A pass finds Blue '+target.n+'.');tactics('attack')}
-function shoot(){if(!live||over||pause)return;let p=B[sel];if(ball.owner!==p&&dist(p,ball)>34){say('Get closer to the ball before shooting.');return}if(!ball.owner)give(p);let dx=875-ball.x,dy=300-ball.y,L=Math.hypot(dx,dy)||1;kick(dx/L*12.5,dy/L*12.5);say('Blue let fly! A shot on goal.');tactics('shot')}
-function tackle(){if(!live||over||pause)return;let p=B[sel],o=ball.owner?.team==='red'?ball.owner:nearest(R,p);if(dist(p,o)>42){say('Close down the opponent before tackling.');return}if(ball.owner===o||(!ball.owner&&dist(o,ball)<25)){if(ball.owner)ball.owner.has=false;ball.owner=null;give(p);say('Clean tackle! Blue recover possession.')}else say('The challenge is mistimed.')}
-function switchP(){if(!live||over)return;sel=B.indexOf(nearest(B,ball.owner?.team==='red'?ball.owner:ball));say('You control Blue '+B[sel].n+'.')}
-function tactics(kind){if(lock>0)return;pause=true;lock=18;$('tt').textContent=kind==='shot'?'Follow the shot':'Attacking decision';$('td').textContent='Choose how Blue should respond.';$('opts').innerHTML='';[['Push forward','attack'],['Keep possession','keep'],['Hold shape','hold']].forEach(([label,act])=>{let b=document.createElement('button');b.textContent=label;b.onclick=()=>{pause=false;$('tactic').classList.remove('show');if(act==='attack')B.forEach(p=>p.homeX=Math.min(780,p.x+55));if(act==='keep')say('Blue stay close and offer short passing options.');else if(act==='hold')say('Blue recover their team shape.');else say('Blue commit runners forward.');};$('opts').append(b)});$('tactic').classList.add('show')}
-function goal(team){if(team==='blue')sb++;else sr++;$('score').textContent=sb+' — '+sr;say(team==='blue'?'GOAL FOR BLUE!':'Red score. Blue restart.');B.forEach((p,i)=>{p.x=shapes[form][i][0];p.y=shapes[form][i][1];p.has=false});R.forEach((p,i)=>{p.x=900-shapes[0][i][0];p.y=shapes[0][i][1];p.has=false});ball={x:450,y:300,vx:0,vy:0,owner:null,last:team};give(team==='blue'?R[0]:B[0])}
-function ai(arr,team,dt){arr.forEach((p,i)=>{if(team==='blue'&&p===B[sel])return;if(ball.owner===p){let dx=(team==='blue'?820:80)-p.x,dy=300-p.y,L=Math.hypot(dx,dy)||1;p.vx=dx/L*1.4;p.vy=dy/L*1.4;if(Math.abs(dx)<115&&lock<=0){kick(dx/L*10,dy/L*10);lock=1.5;say(team==='red'?'Red shoot!':'Blue shoot!')}}else{let chase=ball.owner&&ball.owner.team!==team?ball.owner:ball,press=(team==='red'&&(!ball.owner||ball.owner.team==='blue'))||(team==='blue'&&ball.owner?.team==='red'),target=press&&i<3?chase:{x:(team==='blue'?shapes[form][i][0]:900-shapes[form][i][0])+(ball.x-450)*.1,y:shapes[form][i][1]+(ball.y-300)*.1},dx=target.x-p.x,dy=target.y-p.y,L=Math.hypot(dx,dy)||1,s=press?1.6:1.05;p.vx=dx/L*s;p.vy=dy/L*s}p.x=clamp(p.x+p.vx*dt,25,875);p.y=clamp(p.y+p.vy*dt,25,575)})}
-function update(dt){if(!live||over||pause)return;t-=dt/60;if(t<=0){t=0;over=true;$('final').textContent=sb+' — '+sr;$('result').textContent=sb>sr?'Blue win!':sr>sb?'Red win!':'A draw.';$('end').classList.add('show');return}$('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');lock=Math.max(0,lock-dt/60);
-let p=B[sel],dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0),L=Math.hypot(dx,dy)||1;p.x=clamp(p.x+dx/L*(sprint?3.2:2.25)*dt,25,875);p.y=clamp(p.y+dy/L*(sprint?3.2:2.25)*dt,25,575);if(ball.owner===p){ball.x=p.x+14;ball.y=p.y+4}else if(!ball.owner&&dist(p,ball)<23)give(p);
-ai(B,'blue',dt);ai(R,'red',dt);
-[GK1,GK2].forEach(k=>{k.y+=clamp(clamp(ball.y,235,365)-k.y,-1.8*dt,1.8*dt);k.x=k.team==='blue'?55:845;if(!ball.owner&&dist(k,ball)<24&&Math.hypot(ball.vx,ball.vy)<7){give(k);say(k.team==='blue'?'Blue goalkeeper gathers.':'Red goalkeeper makes the save.')}});
-if(!ball.owner){ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;ball.vx*=Math.pow(.987,dt);ball.vy*=Math.pow(.987,dt);if(ball.y<24||ball.y>576){ball.y=clamp(ball.y,24,576);ball.vy*=-.65}if(ball.x<15||ball.x>885){if(ball.y>245&&ball.y<355)goal(ball.last==='blue'?'blue':'red');else{ball.x=clamp(ball.x,15,885);ball.vx*=-.65}}let near=[...B,...R].filter(q=>dist(q,ball)<q.r+8&&Math.hypot(ball.vx,ball.vy)<5).sort((a,b)=>dist(a,ball)-dist(b,ball))[0];if(near)give(near)}else{ball.x=ball.owner.x+(ball.owner.team==='blue'?14:-14);ball.y=ball.owner.y+4;if(ball.owner.team==='blue'&&ball.owner.x>870&&ball.owner.y>245&&ball.owner.y<355)goal('blue');if(ball.owner.team==='red'&&ball.owner.x<30&&ball.owner.y>245&&ball.owner.y<355)goal('red')}}
-function draw(){g.clearRect(0,0,900,600);for(let i=0;i<6;i++){g.fillStyle=i%2?'#247849':'#2b8050';g.fillRect(i*150,0,150,600)}g.strokeStyle='#e8f1e9';g.lineWidth=3;g.strokeRect(22,22,856,556);g.beginPath();g.moveTo(450,22);g.lineTo(450,578);g.stroke();g.beginPath();g.arc(450,300,72,0,Math.PI*2);g.stroke();g.strokeRect(22,190,130,220);g.strokeRect(22,235,55,130);g.strokeRect(748,190,130,220);g.strokeRect(823,235,55,130);g.fillStyle='white';g.fillRect(0,245,12,110);g.fillRect(888,245,12,110);
-function person(p){g.beginPath();g.fillStyle='#0004';g.ellipse(p.x,p.y+13,p.r,6,0,0,Math.PI*2);g.fill();g.beginPath();g.fillStyle=p.gk?'#f0c34f':p.team==='blue'?'#168df0':'#ed5555';g.arc(p.x,p.y,p.r,0,Math.PI*2);g.fill();g.strokeStyle=p===B[sel]?'#ffe29a':'white';g.lineWidth=p===B[sel]?3:1.5;g.stroke();g.fillStyle='white';g.font='bold 10px Arial';g.textAlign='center';g.fillText(p.gk?'GK':p.n,p.x,p.y+4);if(p===B[sel]){g.beginPath();g.arc(p.x,p.y,20,0,Math.PI*2);g.stroke()}}
-[...B,...R,GK1,GK2].forEach(person);g.beginPath();g.fillStyle='white';g.arc(ball.x,ball.y,8,0,Math.PI*2);g.fill();g.strokeStyle='#17212a';g.stroke()}
-function loop(now){let dt=Math.min(3,(now-last)/16.67||1);last=now;update(dt);draw();requestAnimationFrame(loop)}
-let loopRunning=false;function launch(){start();if(!loopRunning){loopRunning=true;requestAnimationFrame(loop)}}$('play').addEventListener('click',e=>{e.preventDefault();launch()});$('again').addEventListener('click',e=>{e.preventDefault();launch()});$('pass').onclick=pass;$('shoot').onclick=shoot;$('tackle').onclick=tackle;$('switch').onclick=switchP;$('shape').onclick=()=>{form=(form+1)%3;$('phase').textContent='STAGE 1.1 · '+['BALANCED','ATTACKING','DEFENSIVE'][form];say('Blue change to '+$('phase').textContent.split('· ')[1].toLowerCase()+' formation.')};$('sprint').onpointerdown=()=>sprint=true;$('sprint').onpointerup=$('sprint').onpointerleave=()=>sprint=false;
-document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.onpointerdown=e=>{e.preventDefault();keys[k]=true};['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>keys[k]=false))});
-window.addEventListener('keydown',e=>{let m={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(m[e.key])keys[m[e.key]]=true;if(e.key===' '){e.preventDefault();pass()}if(e.key.toLowerCase()==='j')shoot();if(e.key.toLowerCase()==='k')tackle();if(e.key.toLowerCase()==='q')switchP();if(e.key.toLowerCase()==='f')$('shape').click();if(e.key==='Shift')sprint=true});window.addEventListener('keyup',e=>{let m={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(m[e.key])keys[m[e.key]]=false;if(e.key==='Shift')sprint=false});draw();
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Football Arena — 360 Prototype</title>
+  <style>
+    * { box-sizing: border-box; touch-action: none; -webkit-user-select: none; user-select: none; }
+    body { margin: 0; background: #09111a; color: #eef5ff; font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; min-height: 100dvh; }
+    .hud { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #101c2b; font-size: 14px; gap: 8px; }
+    .score { font-weight: 800; letter-spacing: 0.4px; }
+    .room-bar { display: flex; gap: 6px; align-items: center; }
+    .room-bar input { width: 84px; padding: 4px 6px; border-radius: 6px; border: 1px solid #2b415c; background: #09111a; color: #fff; font-size: 12px; }
+    .room-bar button { padding: 4px 8px; border-radius: 6px; border: 0; background: #1f6feb; color: #fff; font-size: 12px; font-weight: 600; }
+    .stage { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; padding: 6px; }
+    canvas { width: 100%; max-width: 920px; aspect-ratio: 16 / 10; border-radius: 12px; border: 2px solid #234232; background: #155e37; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+    .ticker { text-align: center; font-size: 13px; color: #b7d2c2; padding: 4px 10px; min-height: 24px; }
+    .controls { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 16px; gap: 14px; max-width: 920px; width: 100%; margin: 0 auto; }
+    .stick-zone { position: relative; width: 128px; height: 128px; border-radius: 50%; background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.18); flex-shrink: 0; }
+    .stick-knob { position: absolute; width: 54px; height: 54px; left: 37px; top: 37px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #7cc4ff, #2563eb); box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+    .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: 1; max-width: 340px; }
+    .btn { padding: 13px 8px; border-radius: 10px; border: 0; font-weight: 800; font-size: 12px; letter-spacing: 0.4px; color: #0b1320; background: #dce7f7; }
+    .btn.shoot { background: #f5b942; }
+    .btn.sprint { background: #4ade80; }
+    .btn.tackle { background: #fb7185; color: #fff; }
+    .btn:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="score" id="score">BLUE 0 — 0 RED · 03:00</div>
+    <div class="room-bar">
+      <input id="code" placeholder="ROOM" maxlength="6" />
+      <button id="hostBtn" type="button">Host 1v1</button>
+      <button id="joinBtn" type="button">Join</button>
+    </div>
+  </div>
+  <div class="ticker" id="commentary">Move with L3 stick or WASD · Space/J Pass · K Shoot · L Tackle</div>
+  <div class="stage"><canvas id="pitch" width="960" height="600"></canvas></div>
+  <div class="controls">
+    <div class="stick-zone" id="stickZone"><div class="stick-knob" id="stickKnob"></div></div>
+    <div class="pad">
+      <button class="btn" id="passBtn" type="button">PASS</button>
+      <button class="btn shoot" id="shootBtn" type="button">SHOOT</button>
+      <button class="btn tackle" id="tackleBtn" type="button">TACKLE</button>
+      <button class="btn sprint" id="sprintBtn" type="button">SPRINT</button>
+      <button class="btn" id="switchBtn" type="button">SWITCH</button>
+      <button class="btn" id="shapeBtn" type="button">SHAPE: BAL</button>
+    </div>
+  </div>
+<script>
+(() => {
+  const canvas = document.getElementById('pitch');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const shapes = ['BAL', 'ATK', 'DEF'];
+  let shapeIdx = 0, scoreB = 0, scoreR = 0, timeLeft = 180, activeIdx = 0;
+  let sprintHeld = false, tackleCooldown = 0, netSyncTimer = null;
+
+  const stick = { x: 0, y: 0, active: false, id: null };
+  const keys = new Set();
+
+  const makeTeam = (side) => Array.from({ length: 5 }, (_, i) => {
+    const offsets = [[0.22,0.5],[0.36,0.22],[0.36,0.78],[0.52,0.34],[0.52,0.66]];
+    const [ox, oy] = offsets[i];
+    const x = side === 'B' ? W * ox : W * (1 - ox);
+    const y = H * oy;
+    return { side, x, y, hx: x, hy: y, vx: 0, vy: 0, facingX: side === 'B' ? 1 : -1, facingY: 0 };
+  });
+
+  const blue = makeTeam('B');
+  const red = makeTeam('R');
+  const ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, owner: null };
+
+  const say = (msg) => { document.getElementById('commentary').textContent = msg; };
+  const updateHud = () => {
+    const m = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+    const s = String(Math.floor(timeLeft % 60)).padStart(2, '0');
+    document.getElementById('score').textContent = `BLUE ${scoreB} — ${scoreR} RED · ${m}:${s}`;
+  };
+
+  // 360° L3 Analog Stick
+  const zone = document.getElementById('stickZone');
+  const knob = document.getElementById('stickKnob');
+  const maxR = 38;
+  const setKnob = (dx, dy) => {
+    const len = Math.hypot(dx, dy);
+    const clamped = len > maxR ? maxR / len : 1;
+    const nx = dx * clamped, ny = dy * clamped;
+    stick.x = nx / maxR; stick.y = ny / maxR;
+    knob.style.transform = `translate(${nx}px, ${ny}px)`;
+  };
+  zone.addEventListener('pointerdown', (e) => {
+    stick.active = true; stick.id = e.pointerId; zone.setPointerCapture(e.pointerId);
+    const r = zone.getBoundingClientRect();
+    setKnob(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+  });
+  zone.addEventListener('pointermove', (e) => {
+    if (!stick.active || e.pointerId !== stick.id) return;
+    const r = zone.getBoundingClientRect();
+    setKnob(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+  });
+  const releaseStick = () => { stick.active = false; stick.id = null; setKnob(0, 0); };
+  zone.addEventListener('pointerup', releaseStick);
+  zone.addEventListener('pointercancel', releaseStick);
+
+  // Keyboard fallback (WASD + action keys)
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    keys.add(k);
+    if (k === ' ' || k === 'j') doPass();
+    if (k === 'k') doShoot();
+    if (k === 'l') doTackle();
+    if (k === 'q') doSwitch();
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+  const getMoveVector = () => {
+    let dx = stick.x, dy = stick.y;
+    if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+    if (keys.has('d') || keys.has('arrowright')) dx += 1;
+    if (keys.has('w') || keys.has('arrowup')) dy -= 1;
+    if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+    const mag = Math.hypot(dx, dy);
+    if (mag > 1) { dx /= mag; dy /= mag; }
+    return { dx, dy, mag: Math.min(1, mag) };
+  };
+
+  function doPass() {
+    const p = blue[activeIdx];
+    if (ball.owner !== p) return say('No ball to pass — press TACKLE or SWITCH.');
+    let best = blue[0], bestScore = -Infinity;
+    blue.forEach((mate, i) => {
+      if (i === activeIdx) return;
+      const dx = mate.x - p.x, dy = mate.y - p.y, d = Math.hypot(dx, dy) || 1;
+      const align = (dx / d) * p.facingX + (dy / d) * p.facingY;
+      const score = align * 2 - d / 500;
+      if (score > bestScore) { bestScore = score; best = mate; activeIdx = i; }
+    });
+    const ang = Math.atan2(best.y - p.y, best.x - p.x);
+    ball.owner = null; ball.vx = Math.cos(ang) * 9.5; ball.vy = Math.sin(ang) * 9.5;
+    say('Crisp 360° pass into space.');
+  }
+
+  function doShoot() {
+    const p = blue[activeIdx];
+    if (ball.owner !== p) return say('Get on the ball first to shoot.');
+    const goalX = W - 26, goalY = H / 2 + stick.y * 95;
+    const ang = Math.atan2(goalY - p.y, goalX - p.x);
+    ball.owner = null; ball.vx = Math.cos(ang) * 15.5; ball.vy = Math.sin(ang) * 15.5;
+    say('Strike toward goal!');
+  }
+
+  function doTackle() {
+    if (tackleCooldown > 0) return;
+    const p = blue[activeIdx];
+    tackleCooldown = 0.55;
+    p.vx += p.facingX * 8; p.vy += p.facingY * 8;
+    const d = Math.hypot(ball.x - p.x, ball.y - p.y);
+    if (d < 34) { ball.owner = p; say('Clean lunge — possession won!'); }
+    else say('Lunged in for the challenge.');
+  }
+
+  function doSwitch() {
+    let best = 0, bestD = Infinity;
+    blue.forEach((p, i) => {
+      if (i === activeIdx) return;
+      const d = Math.hypot(p.x - ball.x, p.y - ball.y);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    activeIdx = best;
+    say('Switched to nearest Blue runner.');
+  }
+
+  function doShape() {
+    shapeIdx = (shapeIdx + 1) % shapes.length;
+    const mode = shapes[shapeIdx];
+    document.getElementById('shapeBtn').textContent = `SHAPE: ${mode}`;
+    const shift = mode === 'ATK' ? 85 : mode === 'DEF' ? -85 : 0;
+    blue.forEach((p, i) => { if (i > 0) p.hx = Math.min(W - 140, Math.max(120, p.hx + shift * 0.25)); });
+    say(`Formation shifted to ${mode}.`);
+  }
+
+  document.getElementById('passBtn').onclick = doPass;
+  document.getElementById('shootBtn').onclick = doShoot;
+  document.getElementById('tackleBtn').onclick = doTackle;
+  document.getElementById('switchBtn').onclick = doSwitch;
+  document.getElementById('shapeBtn').onclick = doShape;
+  const sp = document.getElementById('sprintBtn');
+  sp.onpointerdown = () => { sprintHeld = true; };
+  sp.onpointerup = sp.onpointercancel = () => { sprintHeld = false; };
+
+  // Multiplayer room-code stub (ready for Colyseus WebSocket hookup)
+  const syncRoom = (action) => {
+    const code = (document.getElementById('code').value || 'ARENA1').toUpperCase();
+    say(`${action} room [${code}] — connect Colyseus WS endpoint to sync 1v1 state.`);
+    clearInterval(netSyncTimer);
+    netSyncTimer = setInterval(() => {}, 1000);
+  };
+  document.getElementById('hostBtn').onclick = () => syncRoom('Hosted');
+  document.getElementById('joinBtn').onclick = () => syncRoom('Joined');
+
+  let last = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    timeLeft = Math.max(0, timeLeft - dt);
+    if (tackleCooldown > 0) tackleCooldown = Math.max(0, tackleCooldown - dt);
+
+    const ctrl = blue[activeIdx];
+    const mv = getMoveVector();
+    const speed = (sprintHeld || keys.has('shift')) ? 265 : 185;
+    if (mv.mag > 0.06) {
+      ctrl.vx = mv.dx * speed; ctrl.vy = mv.dy * speed;
+      ctrl.facingX = mv.dx; ctrl.facingY = mv.dy;
+    } else {
+      ctrl.vx *= 0.82; ctrl.vy *= 0.82;
+    }
+
+    blue.forEach((p, i) => {
+      if (i !== activeIdx) {
+        const tx = ball.owner?.side === 'B' ? p.hx + 55 : p.hx - 20;
+        p.vx += (tx - p.x) * 0.04; p.vy += (p.hy - p.y) * 0.04;
+        p.vx *= 0.88; p.vy *= 0.88;
+      }
+      p.x = Math.min(W - 24, Math.max(24, p.x + p.vx * dt));
+      p.y = Math.min(H - 24, Math.max(24, p.y + p.vy * dt));
+    });
+
+    red.forEach((p, i) => {
+      const targetX = i === 0 ? ball.x : p.hx;
+      const targetY = i === 0 ? ball.y : p.hy;
+      p.vx += (targetX - p.x) * (i === 0 ? 0.06 : 0.03);
+      p.vy += (targetY - p.y) * (i === 0 ? 0.06 : 0.03);
+      p.vx *= 0.88; p.vy *= 0.88;
+      p.x = Math.min(W - 24, Math.max(24, p.x + p.vx * dt));
+      p.y = Math.min(H - 24, Math.max(24, p.y + p.vy * dt));
+      if (!ball.owner && Math.hypot(ball.x - p.x, ball.y - p.y) < 18) ball.owner = p;
+    });
+
+    if (!ball.owner) {
+      blue.forEach((p) => { if (!ball.owner && Math.hypot(ball.x - p.x, ball.y - p.y) < 18) ball.owner = p; });
+      ball.x += ball.vx; ball.y += ball.vy; ball.vx *= 0.97; ball.vy *= 0.97;
+      if (ball.y < 18 || ball.y > H - 18) ball.vy *= -0.8;
+      if (ball.x < 14) { scoreR++; resetBall('R'); say('GOAL RED!'); }
+      if (ball.x > W - 14) { scoreB++; resetBall('B'); say('GOAL BLUE!'); }
+    } else {
+      ball.x = ball.owner.x + ball.owner.facingX * 15;
+      ball.y = ball.owner.y + ball.owner.facingY * 15;
+    }
+
+    draw();
+    updateHud();
+    requestAnimationFrame(tick);
+  }
+
+  function resetBall(side) {
+    ball.owner = null; ball.x = W / 2; ball.y = H / 2; ball.vx = 0; ball.vy = 0;
+    activeIdx = 3; ball.owner = side === 'B' ? red[0] : blue[3];
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
+    ctx.strokeRect(24, 24, W - 48, H - 48);
+    ctx.beginPath(); ctx.moveTo(W / 2, 24); ctx.lineTo(W / 2, H - 24); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, 72, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeRect(24, H / 2 - 90, 95, 180);
+    ctx.strokeRect(W - 119, H / 2 - 90, 95, 180);
+
+    red.forEach((p) => { ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill(); });
+    blue.forEach((p, i) => {
+      ctx.fillStyle = i === activeIdx ? '#38bdf8' : '#2563eb';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill();
+      if (i === activeIdx) { ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 3; ctx.stroke(); }
+    });
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ball.x, ball.y, 7.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  requestAnimationFrame(tick);
 })();
-</script></body></html>
+</script>
+</body>
+</html>
